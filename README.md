@@ -117,8 +117,22 @@ Show me the strongest saved video leads about the event.
 Download lead 42 and tell me where it was saved.
 Find five Pinterest references for a moody late-night streaming setup.
 Search YouTube for the topic and download result two as a 720p MP4.
+Download these GetYarn, PlayPhrase, Vlipsy, and ClipEngine clip links and tell me where each file was saved: [paste links].
 Generate the latest Reddit + X report.
 ```
+
+### Supported media links
+
+The `download_media_links` Hermes tool and the web dashboard accept up to 100 mixed links. In addition to X/Twitter, YouTube, Reddit, Instagram, Twitch, Kick, and Rumble, the direct clip downloader supports:
+
+| Site | Accepted link |
+| --- | --- |
+| GetYarn | A `getyarn.io/yarn-clip/<uuid>` clip page |
+| PlayPhrase | A direct `playphrase.me/video-download/...mp4` link |
+| Vlipsy | A `vlipsy.com/clips/<title>-<clip-id>` clip page |
+| ClipEngine | A `clipengine.xyz/video/<slug>` page or `video.html?id=<uuid>` link |
+
+Clip pages are converted to their site-hosted MP4 URLs and streamed with a 512 MB safety limit. Redirects are restricted to each service's known media hosts. A site can still temporarily reject automated requests or change its URL format; those cases return a per-link error without stopping the rest of the batch. Only download media you are allowed to use.
 
 ## CLI
 

@@ -365,7 +365,7 @@ async def download_lead(item_id: int) -> dict[str, Any]:
 
 @mcp.tool()
 async def download_media_links(urls: list[str]) -> dict[str, Any]:
-    """Start a validated background download for supported X, YouTube, Reddit, Instagram, Twitch, Kick, or Rumble links."""
+    """Download validated media links, including GetYarn, PlayPhrase, Vlipsy, and ClipEngine clips."""
     clean_urls = list(dict.fromkeys(value.strip() for value in urls if value.strip()))
     if not clean_urls:
         raise ValueError("Provide at least one media URL")

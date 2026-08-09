@@ -590,6 +590,145 @@ class DownloadEndpointTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             downloads._normalize_rumble_url("https://not-rumble.com/v6abcde-video.html")
 
+    def test_new_clip_site_url_normalization_accepts_only_downloadable_pages(self):
+        getyarn_id = "9f0fda37-c415-4842-bc87-87958a075275"
+        self.assertEqual(
+            downloads._normalize_getyarn_url(
+                f"https://www.getyarn.io/yarn-clip/{getyarn_id.upper()}/gif?ref=share"
+            ),
+            (f"https://getyarn.io/yarn-clip/{getyarn_id}", getyarn_id),
+        )
+        self.assertEqual(
+            downloads._normalize_playphrase_url(
+                "playphrase.me/video-download/eng/movie-42/clip-7.mp4?download=1"
+            ),
+            (
+                "https://www.playphrase.me/video-download/eng/movie-42/clip-7.mp4",
+                "eng-movie-42-clip-7",
+            ),
+        )
+        self.assertEqual(
+            downloads._normalize_vlipsy_url(
+                "https://www.vlipsy.com/clips/squid-game-group-cheering-and-celebrating-together-yllmL300?share=1"
+            ),
+            (
+                "https://vlipsy.com/clips/squid-game-group-cheering-and-celebrating-together-yllmL300",
+                "yllmL300",
+            ),
+        )
+        self.assertEqual(
+            downloads._normalize_clipengine_url(
+                "https://www.clipengine.xyz/video/two-men-in-room-with-american-flag-692709?ref=share"
+            ),
+            (
+                "https://clipengine.xyz/video/two-men-in-room-with-american-flag-692709",
+                "two-men-in-room-with-american-flag-692709",
+            ),
+        )
+        clipengine_id = "69270959-c122-4264-a0e7-8450f000f8f5"
+        self.assertEqual(
+            downloads._normalize_clipengine_url(
+                f"https://clipengine.xyz/video.html?ref=share&id={clipengine_id.upper()}"
+            ),
+            (
+                f"https://clipengine.xyz/video.html?id={clipengine_id}",
+                clipengine_id,
+            ),
+        )
+
+        for invalid_url, normalizer in (
+            ("https://getyarn.io/", downloads._normalize_getyarn_url),
+            ("https://playphrase.me/search?q=hello", downloads._normalize_playphrase_url),
+            ("https://vlipsy.com/search?q=hello", downloads._normalize_vlipsy_url),
+            ("https://clipengine.xyz/search?q=hello", downloads._normalize_clipengine_url),
+            ("https://notvlipsy.com/clips/example-yllmL300", downloads._normalize_vlipsy_url),
+        ):
+            with self.subTest(invalid_url=invalid_url):
+                with self.assertRaises(ValueError):
+                    normalizer(invalid_url)
+
+    def test_new_clip_sites_use_restricted_direct_media_hosts(self):
+        requests = {
+            source: downloads._direct_clip_request(source, url, key)
+            for source, url, key in (
+                (
+                    "getyarn",
+                    "https://getyarn.io/yarn-clip/9f0fda37-c415-4842-bc87-87958a075275",
+                    "9f0fda37-c415-4842-bc87-87958a075275",
+                ),
+                (
+                    "playphrase",
+                    "https://www.playphrase.me/video-download/eng/movie-42/clip-7.mp4",
+                    "eng-movie-42-clip-7",
+                ),
+                (
+                    "vlipsy",
+                    "https://vlipsy.com/clips/example-yllmL300",
+                    "yllmL300",
+                ),
+                (
+                    "clipengine",
+                    "https://clipengine.xyz/video/example-692709",
+                    "example-692709",
+                ),
+            )
+        }
+
+        self.assertEqual(requests["getyarn"].media_url, "https://y.yarn.co/9f0fda37-c415-4842-bc87-87958a075275.mp4")
+        self.assertEqual(requests["vlipsy"].media_url, "https://cdn.vlipsy.com/clips/meta/yllmL300/480p-watermark.mp4")
+        self.assertEqual(requests["clipengine"].media_url, "https://clipengine.xyz/api/download/example-692709")
+        self.assertEqual(requests["clipengine"].method, "POST")
+        self.assertIn("clip-engine.s3.amazonaws.com", requests["clipengine"].allowed_hosts)
+        self.assertTrue(all(request.filename.endswith(".mp4") for request in requests.values()))
+
+    def test_new_clip_site_downloads_deduplicate_and_report_sources(self):
+        attempted = []
+
+        async def fake_download_direct(request, target_dir, timeout_seconds, source):
+            attempted.append((source, request.media_url, timeout_seconds))
+            target_dir.mkdir(parents=True, exist_ok=True)
+            (target_dir / request.filename).write_bytes(b"video")
+            return downloads.DownloadProcessResult(returncode=0, stdout="downloaded", stderr="")
+
+        getyarn_id = "9f0fda37-c415-4842-bc87-87958a075275"
+        original_download_direct = downloads._download_direct_clip
+        downloads._download_direct_clip = fake_download_direct
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                result = asyncio.run(
+                    downloads.download_links(
+                        [
+                            f"https://getyarn.io/yarn-clip/{getyarn_id}",
+                            f"https://www.getyarn.io/yarn-clip/{getyarn_id.upper()}/gif",
+                            "https://playphrase.me/video-download/eng/movie-42/clip-7.mp4",
+                            "https://vlipsy.com/clips/example-yllmL300",
+                            "https://clipengine.xyz/video/example-692709",
+                        ],
+                        Path(temp_dir),
+                    )
+                )
+        finally:
+            downloads._download_direct_clip = original_download_direct
+
+        self.assertEqual([source for source, _url, _timeout in attempted], [
+            "getyarn",
+            "playphrase",
+            "vlipsy",
+            "clipengine",
+        ])
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["requested_count"], 5)
+        self.assertEqual(result["unique_count"], 4)
+        self.assertEqual(result["duplicates_skipped"], 1)
+        self.assertEqual(result["source_counts"], {
+            "getyarn": 1,
+            "playphrase": 1,
+            "vlipsy": 1,
+            "clipengine": 1,
+        })
+        self.assertEqual(len(result["files"]), 4)
+        self.assertTrue(all(entry["name"].endswith(".mp4") for entry in result["files"]))
+
     def test_kick_and_rumble_links_download_deduplicate_and_report_sources(self):
         attempted = []
 

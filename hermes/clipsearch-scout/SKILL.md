@@ -21,7 +21,8 @@ Use fast search for an initial request. Enable deep search only when the user as
 ## Downloads
 
 - Use `mcp_clipsearch_download_lead` for a saved item ID.
-- Use `mcp_clipsearch_download_media_links` for supported direct links.
+- Use `mcp_clipsearch_download_media_links` for supported links from X, YouTube, Reddit, Instagram, Twitch, Kick, Rumble, GetYarn, PlayPhrase, Vlipsy, and ClipEngine.
+- For GetYarn, Vlipsy, and ClipEngine, pass the clip or video page URL. PlayPhrase requires its direct `/video-download/...mp4` link rather than a search page.
 - Downloads return job IDs; poll them with `mcp_clipsearch_get_job_status`.
 - Report the saved path and original source URL.
 - Do not claim downloaded media is copyright-free.

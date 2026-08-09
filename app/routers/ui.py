@@ -273,10 +273,10 @@ def dashboard(db: Session = Depends(get_db)):
 <section class="panel">
   <div class="panel-head">
     <h2>Multi-link Downloader</h2>
-    <span class="pill">X posts &amp; photos • YouTube • Reddit • Instagram • Twitch • Kick • Rumble</span>
+    <span class="pill">11 supported media sites</span>
   </div>
-  <p class="muted">Paste up to 100 mixed links. Twitch and Kick clips, VODs, and live channels are supported; live channels must currently be streaming. Rumble video and livestream links work too. Instagram videos download normally and photo-only posts save as image files. X photos save as image files, text-only X posts save as PNG screenshots, and Reddit posts with text do too. Every file is saved under data/downloads/link-downloader.</p>
-  <textarea id="video-download-urls" rows="8" placeholder="https://x.com/user/status/1234567890&#10;https://www.youtube.com/watch?v=abcdefghijk&#10;https://www.reddit.com/r/videos/comments/abc123/example/&#10;https://www.instagram.com/reel/DbRJmS-pUBT/&#10;https://clips.twitch.tv/ExampleClipSlug&#10;https://kick.com/example/clips/clip_01J8RGZRKHXHXXKJEHGRM932A5&#10;https://rumble.com/v6abcde-example-video.html"></textarea>
+  <p class="muted">Paste up to 100 mixed links. GetYarn clip pages, PlayPhrase direct video-download links, Vlipsy clip pages, and ClipEngine video pages are supported alongside X, YouTube, Reddit, Instagram, Twitch, Kick, and Rumble. Live channels must currently be streaming. Instagram photo posts, X photos, and text-only X or Reddit posts are saved as images. Every file is saved under data/downloads/link-downloader.</p>
+  <textarea id="video-download-urls" rows="8" placeholder="https://getyarn.io/yarn-clip/clip-uuid&#10;https://www.playphrase.me/video-download/eng/source/clip.mp4&#10;https://vlipsy.com/clips/clip-title-AB12cd34&#10;https://clipengine.xyz/video/clip-title-123456"></textarea>
   <div class="actions command-row">
     <button id="download-video-links" type="button">Download links</button>
   </div>
@@ -679,7 +679,7 @@ async function downloadVideoLinks(button) {{
   if (!urls.length) {{
     videoDownloadStatus.hidden = false;
     videoDownloadStatus.className = "message error";
-    videoDownloadStatus.textContent = "Paste at least one supported X/Twitter, YouTube, Reddit, Instagram, Twitch, Kick, or Rumble link.";
+    videoDownloadStatus.textContent = "Paste at least one supported X/Twitter, YouTube, Reddit, Instagram, Twitch, Kick, Rumble, GetYarn, PlayPhrase, Vlipsy, or ClipEngine link.";
     return;
   }}
   const originalText = button.textContent;

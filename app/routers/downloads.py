@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -31,6 +31,7 @@ DOWNLOAD_ROOT = get_settings().download_root_path
 DOWNLOAD_TIMEOUT_SECONDS = 900
 LINK_DOWNLOAD_CONCURRENCY = 2
 MAX_IMAGE_BYTES = 30 * 1024 * 1024
+MAX_DIRECT_CLIP_BYTES = 512 * 1024 * 1024
 X_STATUS_PATH_RE = re.compile(r"^/([A-Za-z0-9_]{1,20})/status(?:es)?/(\d+)(?:/.*)?$", re.IGNORECASE)
 YOUTUBE_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
 REDDIT_POST_PATH_RE = re.compile(r"/comments/([A-Za-z0-9]+)/", re.IGNORECASE)
@@ -52,6 +53,27 @@ RUMBLE_VIDEO_PATH_RE = re.compile(
 )
 RUMBLE_EMBED_PATH_RE = re.compile(
     r"^/embed/(?:[0-9a-z]+\.)?(?P<id>[0-9a-z]+)/?$",
+    re.IGNORECASE,
+)
+GETYARN_CLIP_PATH_RE = re.compile(
+    r"^/yarn-clip/(?P<id>[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})(?:/(?:gif|video))?/?$",
+    re.IGNORECASE,
+)
+PLAYPHRASE_DOWNLOAD_PATH_RE = re.compile(
+    r"^/video-download/(?P<language>eng|langs)/(?P<source>[A-Za-z0-9._~-]{1,160})/"
+    r"(?P<clip>[A-Za-z0-9._~-]{1,180}\.mp4)$",
+    re.IGNORECASE,
+)
+VLIPSY_CLIP_PATH_RE = re.compile(
+    r"^/clips/(?P<slug>[A-Za-z0-9-]{1,240})-(?P<id>[A-Za-z0-9]{8})/?$",
+    re.IGNORECASE,
+)
+CLIPENGINE_VIDEO_PATH_RE = re.compile(
+    r"^/video/(?P<identifier>[A-Za-z0-9-]{6,240})/?$",
+    re.IGNORECASE,
+)
+CLIPENGINE_VIDEO_ID_RE = re.compile(
+    r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
     re.IGNORECASE,
 )
 ARCTIC_SHIFT_POSTS_BY_ID_URL = "https://arctic-shift.photon-reddit.com/api/posts/ids"
@@ -104,6 +126,36 @@ RUMBLE_HOSTS = {
     "rumble.com",
     "www.rumble.com",
 }
+GETYARN_HOSTS = {
+    "getyarn.io",
+    "www.getyarn.io",
+}
+PLAYPHRASE_HOSTS = {
+    "playphrase.me",
+    "www.playphrase.me",
+}
+VLIPSY_HOSTS = {
+    "vlipsy.com",
+    "www.vlipsy.com",
+}
+CLIPENGINE_HOSTS = {
+    "clipengine.xyz",
+    "www.clipengine.xyz",
+}
+DIRECT_CLIP_SOURCES = {"getyarn", "playphrase", "vlipsy", "clipengine"}
+LINK_DOWNLOAD_SOURCE_ORDER = (
+    "x",
+    "youtube",
+    "reddit",
+    "instagram",
+    "twitch",
+    "kick",
+    "rumble",
+    "getyarn",
+    "playphrase",
+    "vlipsy",
+    "clipengine",
+)
 TWITCH_RESERVED_PATHS = {
     "creatorcamp",
     "directory",
@@ -146,6 +198,15 @@ class DownloadProcessResult:
     stdout: str
     stderr: str
     timed_out: bool = False
+
+
+@dataclass(frozen=True)
+class DirectClipRequest:
+    media_url: str
+    filename: str
+    referer: str
+    allowed_hosts: frozenset[str]
+    method: str = "GET"
 
 
 @dataclass
@@ -966,6 +1027,96 @@ def _normalize_rumble_url(value: str) -> tuple[str, str]:
     raise ValueError("URL must point to a Rumble video or livestream")
 
 
+def _normalize_getyarn_url(value: str) -> tuple[str, str]:
+    raw = value.strip()
+    if not raw:
+        raise ValueError("Empty URL")
+    if len(raw) > 2048:
+        raise ValueError("URL is too long")
+    if not raw.startswith(("http://", "https://")):
+        raw = f"https://{raw.lstrip('/')}"
+    parsed = urlparse(raw)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or host not in GETYARN_HOSTS:
+        raise ValueError("URL is not a supported GetYarn link")
+
+    match = GETYARN_CLIP_PATH_RE.fullmatch(parsed.path)
+    if not match:
+        raise ValueError("URL must point to a GetYarn clip page")
+    clip_id = match.group("id").lower()
+    return f"https://getyarn.io/yarn-clip/{clip_id}", clip_id
+
+
+def _normalize_playphrase_url(value: str) -> tuple[str, str]:
+    raw = value.strip()
+    if not raw:
+        raise ValueError("Empty URL")
+    if len(raw) > 2048:
+        raise ValueError("URL is too long")
+    if not raw.startswith(("http://", "https://")):
+        raw = f"https://{raw.lstrip('/')}"
+    parsed = urlparse(raw)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or host not in PLAYPHRASE_HOSTS:
+        raise ValueError("URL is not a supported PlayPhrase link")
+
+    match = PLAYPHRASE_DOWNLOAD_PATH_RE.fullmatch(parsed.path)
+    if not match:
+        raise ValueError("URL must be a direct PlayPhrase video-download link ending in .mp4")
+    language = match.group("language").lower()
+    source = match.group("source")
+    clip = match.group("clip")
+    link_key = f"{language}-{source}-{Path(clip).stem}"
+    return f"https://www.playphrase.me/video-download/{language}/{source}/{clip}", link_key
+
+
+def _normalize_vlipsy_url(value: str) -> tuple[str, str]:
+    raw = value.strip()
+    if not raw:
+        raise ValueError("Empty URL")
+    if len(raw) > 2048:
+        raise ValueError("URL is too long")
+    if not raw.startswith(("http://", "https://")):
+        raw = f"https://{raw.lstrip('/')}"
+    parsed = urlparse(raw)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or host not in VLIPSY_HOSTS:
+        raise ValueError("URL is not a supported Vlipsy link")
+
+    match = VLIPSY_CLIP_PATH_RE.fullmatch(parsed.path)
+    if not match:
+        raise ValueError("URL must point to a Vlipsy clip page")
+    slug = match.group("slug")
+    clip_id = match.group("id")
+    return f"https://vlipsy.com/clips/{slug}-{clip_id}", clip_id
+
+
+def _normalize_clipengine_url(value: str) -> tuple[str, str]:
+    raw = value.strip()
+    if not raw:
+        raise ValueError("Empty URL")
+    if len(raw) > 2048:
+        raise ValueError("URL is too long")
+    if not raw.startswith(("http://", "https://")):
+        raw = f"https://{raw.lstrip('/')}"
+    parsed = urlparse(raw)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or host not in CLIPENGINE_HOSTS:
+        raise ValueError("URL is not a supported ClipEngine link")
+
+    match = CLIPENGINE_VIDEO_PATH_RE.fullmatch(parsed.path)
+    if match:
+        identifier = match.group("identifier")
+        return f"https://clipengine.xyz/video/{identifier}", identifier
+
+    if parsed.path.rstrip("/").lower() == "/video.html":
+        identifier = (parse_qs(parsed.query).get("id") or [""])[0].lower()
+        if CLIPENGINE_VIDEO_ID_RE.fullmatch(identifier):
+            return f"https://clipengine.xyz/video.html?id={identifier}", identifier
+
+    raise ValueError("URL must point to a ClipEngine video page")
+
+
 def _normalize_download_url(value: str) -> tuple[str, str, str]:
     raw = value.strip()
     candidate = raw if raw.startswith(("http://", "https://")) else f"https://{raw.lstrip('/')}"
@@ -991,8 +1142,21 @@ def _normalize_download_url(value: str) -> tuple[str, str, str]:
     if host in RUMBLE_HOSTS:
         normalized_url, rumble_key = _normalize_rumble_url(raw)
         return normalized_url, "rumble", rumble_key
+    if host in GETYARN_HOSTS:
+        normalized_url, getyarn_key = _normalize_getyarn_url(raw)
+        return normalized_url, "getyarn", getyarn_key
+    if host in PLAYPHRASE_HOSTS:
+        normalized_url, playphrase_key = _normalize_playphrase_url(raw)
+        return normalized_url, "playphrase", playphrase_key
+    if host in VLIPSY_HOSTS:
+        normalized_url, vlipsy_key = _normalize_vlipsy_url(raw)
+        return normalized_url, "vlipsy", vlipsy_key
+    if host in CLIPENGINE_HOSTS:
+        normalized_url, clipengine_key = _normalize_clipengine_url(raw)
+        return normalized_url, "clipengine", clipengine_key
     raise ValueError(
-        "Only X/Twitter, YouTube, Reddit, Instagram, Twitch, Kick, and Rumble media links are supported"
+        "Only X/Twitter, YouTube, Reddit, Instagram, Twitch, Kick, Rumble, GetYarn, "
+        "PlayPhrase, Vlipsy, and ClipEngine media links are supported"
     )
 
 
@@ -1115,6 +1279,291 @@ async def _save_reddit_snapshot_asset(
         ]
 
 
+def _direct_clip_request(source: str, normalized_url: str, link_key: str) -> DirectClipRequest:
+    safe_key = _safe_segment(link_key, "clip", max_length=180)
+    if source == "getyarn":
+        return DirectClipRequest(
+            media_url=f"https://y.yarn.co/{quote(link_key, safe='')}.mp4",
+            filename=f"getyarn-{safe_key}.mp4",
+            referer=normalized_url,
+            allowed_hosts=frozenset({"y.yarn.co"}),
+        )
+    if source == "playphrase":
+        return DirectClipRequest(
+            media_url=normalized_url,
+            filename=f"playphrase-{safe_key}.mp4",
+            referer="https://www.playphrase.me/",
+            allowed_hosts=frozenset(
+                {
+                    "playphrase.me",
+                    "www.playphrase.me",
+                    "s3.eu-central-1.wasabisys.com",
+                    "video-eu.playphrase.me",
+                }
+            ),
+        )
+    if source == "vlipsy":
+        return DirectClipRequest(
+            media_url=f"https://cdn.vlipsy.com/clips/meta/{quote(link_key, safe='')}/480p-watermark.mp4",
+            filename=f"vlipsy-{safe_key}.mp4",
+            referer=normalized_url,
+            allowed_hosts=frozenset({"cdn.vlipsy.com"}),
+        )
+    if source == "clipengine":
+        return DirectClipRequest(
+            media_url=f"https://clipengine.xyz/api/download/{quote(link_key, safe='')}",
+            filename=f"clipengine-{safe_key}.mp4",
+            referer=normalized_url,
+            allowed_hosts=frozenset(
+                {
+                    "clipengine.xyz",
+                    "www.clipengine.xyz",
+                    "clip-engine.s3.amazonaws.com",
+                }
+            ),
+            method="POST",
+        )
+    raise ValueError(f"{source} does not use the direct clip downloader")
+
+
+async def _download_direct_clip_with_curl(
+    request: DirectClipRequest,
+    target_dir: Path,
+    timeout_seconds: int,
+    source_label: str,
+) -> DownloadProcessResult:
+    target_dir.mkdir(parents=True, exist_ok=True)
+    destination = target_dir / Path(request.filename).name
+    temporary = destination.with_suffix(f"{destination.suffix}.part")
+    command = [
+        "curl",
+        "--silent",
+        "--show-error",
+        "--fail",
+        "--proto",
+        "=https",
+        "--connect-timeout",
+        str(min(30, max(1, timeout_seconds))),
+        "--max-time",
+        str(max(1, timeout_seconds)),
+        "--max-filesize",
+        str(MAX_DIRECT_CLIP_BYTES),
+        "--request",
+        request.method,
+        "--header",
+        "Accept: video/mp4,video/*;q=0.9,application/octet-stream;q=0.8",
+        "--header",
+        f"Referer: {request.referer}",
+        "--output",
+        str(temporary),
+        "--write-out",
+        "%{http_code}\n%{content_type}\n%{size_download}",
+        request.media_url,
+    ]
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except FileNotFoundError:
+        return DownloadProcessResult(
+            returncode=1,
+            stdout="",
+            stderr=f"{source_label} downloads require curl, which was not found on this computer",
+        )
+
+    try:
+        stdout, stderr = await asyncio.wait_for(
+            process.communicate(),
+            timeout=max(2, timeout_seconds + 2),
+        )
+    except TimeoutError:
+        process.kill()
+        await process.communicate()
+        temporary.unlink(missing_ok=True)
+        return DownloadProcessResult(
+            returncode=124,
+            stdout="",
+            stderr=f"{source_label} download timed out",
+            timed_out=True,
+        )
+
+    metadata = stdout.decode(errors="replace").splitlines()
+    http_status = metadata[-3].strip() if len(metadata) >= 3 else ""
+    content_type = metadata[-2].split(";", 1)[0].strip().lower() if len(metadata) >= 2 else ""
+    if process.returncode != 0:
+        temporary.unlink(missing_ok=True)
+        if process.returncode == 28:
+            return DownloadProcessResult(
+                returncode=124,
+                stdout="",
+                stderr=f"{source_label} download timed out",
+                timed_out=True,
+            )
+        detail = f" (HTTP {http_status})" if http_status and http_status != "000" else ""
+        return DownloadProcessResult(
+            returncode=process.returncode or 1,
+            stdout="",
+            stderr=f"{source_label} download failed{detail}: {_tail(stderr.decode(errors='replace'))}",
+        )
+
+    if not (
+        content_type.startswith("video/")
+        or content_type in {"application/mp4", "application/octet-stream", "binary/octet-stream"}
+    ):
+        temporary.unlink(missing_ok=True)
+        return DownloadProcessResult(
+            returncode=1,
+            stdout="",
+            stderr=f"{source_label} returned {content_type or 'an unknown content type'} instead of video",
+        )
+    if not temporary.is_file() or temporary.stat().st_size == 0:
+        temporary.unlink(missing_ok=True)
+        return DownloadProcessResult(
+            returncode=1,
+            stdout="",
+            stderr=f"{source_label} returned an empty video",
+        )
+    if temporary.stat().st_size > MAX_DIRECT_CLIP_BYTES:
+        temporary.unlink(missing_ok=True)
+        return DownloadProcessResult(
+            returncode=1,
+            stdout="",
+            stderr=(
+                f"{source_label} clip is larger than the "
+                f"{MAX_DIRECT_CLIP_BYTES // (1024 * 1024)} MB limit"
+            ),
+        )
+
+    temporary.replace(destination)
+    return DownloadProcessResult(
+        returncode=0,
+        stdout=f"Downloaded {source_label} clip to {destination.name}",
+        stderr="",
+    )
+
+
+async def _download_direct_clip(
+    request: DirectClipRequest,
+    target_dir: Path,
+    timeout_seconds: int,
+    source: str,
+) -> DownloadProcessResult:
+    source_label = {
+        "getyarn": "GetYarn",
+        "playphrase": "PlayPhrase",
+        "vlipsy": "Vlipsy",
+        "clipengine": "ClipEngine",
+    }.get(source, source.title())
+    if source in {"getyarn", "clipengine"}:
+        return await _download_direct_clip_with_curl(
+            request,
+            target_dir,
+            timeout_seconds,
+            source_label,
+        )
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+    destination = target_dir / Path(request.filename).name
+    temporary = destination.with_suffix(f"{destination.suffix}.part")
+    current_url = request.media_url
+    headers = {
+        "Accept": "video/mp4,video/*;q=0.9,application/octet-stream;q=0.8,*/*;q=0.1",
+        "Referer": request.referer,
+    }
+
+    try:
+        async with httpx.AsyncClient(
+            **web_client_kwargs(timeout=float(max(1, timeout_seconds)), follow_redirects=False)
+        ) as client:
+            for redirect_count in range(6):
+                parsed = urlparse(current_url)
+                host = (parsed.hostname or "").lower()
+                if parsed.scheme != "https" or host not in request.allowed_hosts:
+                    raise ValueError(f"{source_label} returned an unsafe media redirect")
+
+                async with client.stream(request.method, current_url, headers=headers) as response:
+                    if response.status_code in {301, 302, 303, 307, 308}:
+                        location = response.headers.get("location", "")
+                        if not location or redirect_count == 5:
+                            raise ValueError(f"{source_label} returned too many media redirects")
+                        next_url = urljoin(current_url, location)
+                        next_parsed = urlparse(next_url)
+                        next_host = (next_parsed.hostname or "").lower()
+                        if next_parsed.scheme != "https" or next_host not in request.allowed_hosts:
+                            raise ValueError(f"{source_label} returned an unsafe media redirect")
+                        current_url = next_url
+                        continue
+
+                    if response.status_code >= 400:
+                        if response.status_code in {401, 403, 429}:
+                            raise ValueError(
+                                f"{source_label} returned HTTP {response.status_code}; "
+                                "the site may be temporarily blocking automated downloads"
+                            )
+                        raise ValueError(f"{source_label} returned HTTP {response.status_code}")
+
+                    content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                    if not (
+                        content_type.startswith("video/")
+                        or content_type in {
+                            "application/mp4",
+                            "application/octet-stream",
+                            "binary/octet-stream",
+                        }
+                    ):
+                        raise ValueError(
+                            f"{source_label} returned {content_type or 'an unknown content type'} instead of video"
+                        )
+
+                    content_length = response.headers.get("content-length", "").strip()
+                    if content_length.isdigit() and int(content_length) > MAX_DIRECT_CLIP_BYTES:
+                        raise ValueError(
+                            f"{source_label} clip is larger than the "
+                            f"{MAX_DIRECT_CLIP_BYTES // (1024 * 1024)} MB limit"
+                        )
+
+                    bytes_written = 0
+                    with temporary.open("wb") as output:
+                        async for chunk in response.aiter_bytes():
+                            bytes_written += len(chunk)
+                            if bytes_written > MAX_DIRECT_CLIP_BYTES:
+                                raise ValueError(
+                                    f"{source_label} clip is larger than the "
+                                    f"{MAX_DIRECT_CLIP_BYTES // (1024 * 1024)} MB limit"
+                                )
+                            output.write(chunk)
+                    if bytes_written == 0:
+                        raise ValueError(f"{source_label} returned an empty video")
+                    temporary.replace(destination)
+                    return DownloadProcessResult(
+                        returncode=0,
+                        stdout=f"Downloaded {source_label} clip to {destination.name}",
+                        stderr="",
+                    )
+
+        raise ValueError(f"{source_label} returned too many media redirects")
+    except httpx.TimeoutException:
+        temporary.unlink(missing_ok=True)
+        return DownloadProcessResult(
+            returncode=124,
+            stdout="",
+            stderr=f"{source_label} download timed out",
+            timed_out=True,
+        )
+    except httpx.HTTPError as exc:
+        temporary.unlink(missing_ok=True)
+        return DownloadProcessResult(
+            returncode=1,
+            stdout="",
+            stderr=f"{source_label} download failed ({type(exc).__name__})",
+        )
+    except (OSError, ValueError) as exc:
+        temporary.unlink(missing_ok=True)
+        return DownloadProcessResult(returncode=1, stdout="", stderr=str(exc))
+
+
 def _ytdlp_download_command(url: str, target_dir: Path) -> list[str]:
     parsed = urlparse(url)
     is_instagram_post = (
@@ -1176,6 +1625,19 @@ async def _run_ytdlp(url: str, target_dir: Path, timeout_seconds: int = DOWNLOAD
         stdout=stdout.decode(errors="replace"),
         stderr=stderr.decode(errors="replace"),
     )
+
+
+async def _run_link_download(
+    normalized_url: str,
+    source: str,
+    link_key: str,
+    target_dir: Path,
+    timeout_seconds: int,
+) -> DownloadProcessResult:
+    if source in DIRECT_CLIP_SOURCES:
+        request = _direct_clip_request(source, normalized_url, link_key)
+        return await _download_direct_clip(request, target_dir, timeout_seconds, source)
+    return await _run_ytdlp(normalized_url, target_dir, timeout_seconds)
 
 
 async def download_item_media(
@@ -1371,7 +1833,13 @@ async def download_links(
         try:
             async with semaphore:
                 try:
-                    result = await _run_ytdlp(normalized_url, work_dir, timeout_seconds)
+                    result = await _run_link_download(
+                        normalized_url,
+                        source,
+                        link_key,
+                        work_dir,
+                        timeout_seconds,
+                    )
                 except Exception as exc:
                     if source not in {"x", "reddit"}:
                         raise
@@ -1454,7 +1922,7 @@ async def download_links(
     batch_dir = download_root / "link-downloader"
     source_counts = {
         source: sum(entry_source == source for _url, entry_source, _key in normalized)
-        for source in ("x", "youtube", "reddit", "instagram", "twitch", "kick", "rumble")
+        for source in LINK_DOWNLOAD_SOURCE_ORDER
         if any(entry_source == source for _url, entry_source, _key in normalized)
     }
     return {
