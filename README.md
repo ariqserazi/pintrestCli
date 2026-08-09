@@ -14,10 +14,45 @@ All source material is treated as an unverified research lead. Review the origin
 
 Ollama must be running at `http://127.0.0.1:11434`. The recommended operational model is `qwen3-64k`; the project uses it only for a bounded second-pass analysis of top-ranked leads.
 
-```bash
-cd /Users/ariqserazi/Projects2/pintrestCli
+### Automatic installation
 
-/Users/ariqserazi/.hermes/hermes-agent/venv/bin/python -m venv .venv
+The platform installers detect the project directory automatically. They install missing prerequisites when the platform package manager is available, create `.venv`, install ClipSearch, create the `qwen3-64k` Ollama model, copy the Hermes skill, configure Hermes for the local Ollama API, register the MCP server, and run the health checks. Existing `.env`, saved research, downloads, and unrelated Hermes settings are preserved. A fresh native installation uses the safe local defaults in `app/config.py`; create `.env` later only when you need credentials or custom settings.
+
+On macOS, open Terminal in the cloned project and run:
+
+```bash
+chmod +x install-hermes-mac.sh
+./install-hermes-mac.sh
+```
+
+The macOS installer uses Homebrew only when Ollama or a compatible Python is missing. If Homebrew is unavailable, it prints the official manual prerequisite instead of installing a package manager without permission.
+
+On Windows, open Command Prompt in the cloned project and run:
+
+```bat
+install-hermes-windows.bat
+```
+
+The Windows installer reuses Hermes's managed Python when possible and uses `winget` when Ollama or Python 3.11 is otherwise missing. Both installers use the official Hermes Agent installer when Hermes is missing. The Ollama download is several gigabytes, so the first installation can take a while; later runs reuse the local model.
+
+Verify an installation without changing it:
+
+```bash
+./install-hermes-mac.sh --check
+```
+
+```bat
+install-hermes-windows.bat --check
+```
+
+Restart Hermes Desktop or open a new session after installation. The installed skill is named `clipsearch-scout`.
+
+### Manual installation
+
+```bash
+cd /absolute/path/to/pintrestCli
+
+python3.11 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -e '.[hermes]'
 
@@ -31,7 +66,7 @@ Register the unified MCP server:
 
 ```bash
 hermes mcp add clipsearch \
-  --command /Users/ariqserazi/Projects2/pintrestCli/.venv/bin/clipsearch-mcp
+  --command "$PWD/.venv/bin/clipsearch-mcp"
 
 hermes mcp test clipsearch
 hermes mcp remove pinterest_cli

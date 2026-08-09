@@ -1,0 +1,6 @@
+FROM qwen3:4b-instruct
+
+# A larger context window gives Hermes enough room for its system prompt,
+# tool schemas, search results, and the final answer in one local session.
+PARAMETER num_ctx 65536
+PARAMETER num_gpu 99
