@@ -10,7 +10,7 @@ from app.schemas import RedditCollectRequest
 
 class DashboardFastModeTests(unittest.TestCase):
     def test_dashboard_defaults_to_fast_collection_mode(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         Session = sessionmaker(bind=engine)
         db = Session()
@@ -70,7 +70,7 @@ class DashboardFastModeTests(unittest.TestCase):
         self.assertIn('href="${esc(file.download_url)}" download', html)
 
     def test_clips_page_has_download_all_for_filtered_results(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         Session = sessionmaker(bind=engine)
         db = Session()

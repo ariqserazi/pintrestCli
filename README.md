@@ -1,134 +1,187 @@
-# 📌 ClipSearch - Pinterest & YouTube Downloader CLI & AI Agent Integration
+# ClipSearch / Drama Clip Scout
 
-`clipsearch` is a fast, agent-friendly command-line tool and **Model Context Protocol (MCP)** server for searching and downloading content from **Pinterest** (high-res images) and **YouTube** (videos and audio clips).
+ClipSearch is a local research and media workflow for Hermes Agent. It can collect possible streamer clip leads from Reddit, X, and Kiwi Farms; rank and search saved leads; download supported media; research Pinterest images; and search or download YouTube videos.
 
-It works both as a standalone **Terminal CLI** and as a native **AI Agent Tool** for [Hermes Agent](https://github.com/nousresearch/hermes-agent) installed on your device.
+The project has three interfaces:
 
----
+- `clipsearch`: terminal commands, diagnostics, and a local API launcher.
+- `clipsearch-mcp`: the preferred structured tool server for Hermes Agent.
+- Drama Clip Scout: a FastAPI dashboard and API at `http://127.0.0.1:8787/ui`.
 
-## ⚡ Quick Setup (Easy 2-Minute Guide)
+All source material is treated as an unverified research lead. Review the original source before making a claim, and verify usage rights before republishing downloaded media.
 
-### Step 1: Install `clipsearch`
-Open your terminal and run:
+## Local setup for Hermes and Ollama
+
+Ollama must be running at `http://127.0.0.1:11434`. The recommended operational model is `qwen3-64k`; the project uses it only for a bounded second-pass analysis of top-ranked leads.
 
 ```bash
-git clone https://github.com/ariqserazi/pintrestCli.git
-cd pintrestCli
-pip install -e .
+cd /Users/ariqserazi/Projects2/pintrestCli
+
+/Users/ariqserazi/.hermes/hermes-agent/venv/bin/python -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -e '.[hermes]'
+
+source .venv/bin/activate
+clipsearch doctor
 ```
 
-Verify the installation:
+The remaining examples assume the project virtual environment is activated. The MCP registration deliberately uses its absolute executable path so Hermes never falls back to an incompatible system Python package.
+
+Register the unified MCP server:
+
 ```bash
-clipsearch --help
+hermes mcp add clipsearch \
+  --command /Users/ariqserazi/Projects2/pintrestCli/.venv/bin/clipsearch-mcp
+
+hermes mcp test clipsearch
+hermes mcp remove pinterest_cli
 ```
 
----
+Install the bundled workflow skill, then merge the shown settings into `~/.hermes/config.yaml`:
 
-### Step 2: Connect to Hermes Agent (Installed on Device)
-
-Add `clipsearch` as a native MCP server in your local Hermes configuration:
-
-1. Open your Hermes configuration file:
-   ```bash
-   nano ~/.hermes/config.yaml
-   ```
-
-2. Add `pinterest_cli` (which handles both Pinterest & YouTube tools) under `mcp_servers`:
+```bash
+mkdir -p ~/.hermes/skills/clipsearch-scout
+cp hermes/clipsearch-scout/SKILL.md ~/.hermes/skills/clipsearch-scout/SKILL.md
+```
 
 ```yaml
-mcp_servers:
-  pinterest_cli:
-    command: /Users/ariqserazi/.hermes/hermes-agent/venv/bin/python
-    args:
-      - /Users/ariqserazi/Projects2/pintrestCli/app/mcp_server.py
-    defer: false
+skills:
+  preload:
+    - clipsearch-scout
+tools:
+  tool_search:
+    enabled: auto
 ```
 
-3. Restart Hermes or click **"New Session"** (`Cmd + N`) in the Hermes UI!
+Hermes discovers the following agent-oriented tools:
 
----
+- `system_status`
+- `research_clip_leads`
+- `get_job_status`
+- `search_saved_leads`
+- `get_lead_details`
+- `generate_latest_report`
+- `download_lead`
+- `download_media_links`
+- `pinterest_search`, `pinterest_download`, `pinterest_fetch`
+- `youtube_search`, `youtube_download`, `youtube_fetch`
 
-## 🚀 How to Use (CLI Examples)
+Collection and large downloads return a job ID. Hermes should call `get_job_status` until the job is `completed` or `failed`.
 
-### 📸 Pinterest Commands
+For a faster project-focused Hermes session with only the ClipSearch toolset loaded:
 
-#### 1. Search Pinterest Pins
-Find photos, titles, pin URLs, image dimensions, and aspect ratios:
+```bash
+hermes -t clipsearch --skills clipsearch-scout
+```
+
+## Example Hermes requests
+
+```text
+Research streamer apology clips from the last month across Reddit and X.
+Show me the strongest saved video leads about the event.
+Download lead 42 and tell me where it was saved.
+Find five Pinterest references for a moody late-night streaming setup.
+Search YouTube for the topic and download result two as a 720p MP4.
+Generate the latest Reddit + X report.
+```
+
+## CLI
+
+Check the complete local integration:
+
+```bash
+clipsearch doctor
+clipsearch doctor --json --pretty
+```
+
+Run the web application locally without Docker:
+
+```bash
+clipsearch serve
+```
+
+Pinterest and YouTube commands remain available:
+
 ```bash
 clipsearch pinterest search "abandoned Japanese shopping mall" --limit 5 --json --pretty
-```
+clipsearch pinterest download --query "abandoned Japanese shopping mall" --index 1 --json --pretty
 
-#### 2. Download a Specific Image
-Download result `#1` from search results into an `./images` folder:
-```bash
-clipsearch pinterest download --query "abandoned Japanese shopping mall" --index 1 --output ./images --json --pretty
-```
-
-#### 3. Batch Fetch & Download Photos
-Search and download top 3 photos directly to disk in one command:
-```bash
-clipsearch pinterest fetch "cyberpunk Tokyo night" --limit 3 --output ./photos --json --pretty
-```
-
----
-
-### 🎥 YouTube Commands
-
-#### 1. Search YouTube Videos
-Find video titles, channel name, duration, view count, and URLs:
-```bash
 clipsearch youtube search "Python tutorial in 100 seconds" --limit 3 --json --pretty
+clipsearch youtube download --query "Python tutorial in 100 seconds" --index 1 --format mp4 --quality 720 --json --pretty
 ```
 
-#### 2. Download Video or Audio Clip (MP4 or MP3)
-Download video result `#1` as 720p MP4 or audio MP3 into `./videos`:
+Pinterest requires direct access to `www.pinterest.com` and `i.pinimg.com`. If those hosts are blocked or time out, the MCP search tool returns a structured result with `ok: false`, `retryable: true`, and a fallback recommendation instead of disconnecting or returning an empty error. YouTube search remains independent of Pinterest availability.
+
+## Web application
+
+Local mode stores its database and downloads under `./data`:
+
 ```bash
-# Download MP4 Video
-clipsearch youtube download --query "Python tutorial in 100 seconds" --index 1 --output ./videos --format mp4 --quality 720 --json --pretty
-
-# Download MP3 Audio Only
-clipsearch youtube download --query "lofi hip hop beats" --index 1 --output ./music --format mp3 --json --pretty
+clipsearch serve
+open http://127.0.0.1:8787/ui
 ```
 
-#### 3. Batch Fetch YouTube Videos
-Search and download top 2 YouTube videos directly to disk:
+Docker mode stores the same data through the `./data:/data` volume and reaches host Ollama through `host.docker.internal`:
+
 ```bash
-clipsearch youtube fetch "blender 3d beginner tutorial" --limit 2 --output ./tutorials --json --pretty
+./setup.sh
+./start.sh
 ```
 
----
+The Docker network named `drama-net` is created by `setup.sh`. API credentials are optional because public website fallbacks are available; add credentials to the ignored `.env` only when needed.
 
-## 🤖 How Hermes Agent Uses It
+## Ollama analysis
 
-When connected to Hermes Agent on your device, you can ask naturally in plain English:
+The deterministic ranking algorithm always runs first. Ollama then analyzes at most the configured number of top candidates and returns a concise relevance score, summary, usefulness explanation, uncertainty statement, and recommendation. Results are cached in SQLite by item content, topic, model, and prompt version. Relevance scores use a 0–100 scale; fractional model output such as `0.85` is normalized to `85` before storage.
 
-> 💬 **You**: *"Search YouTube for Python tutorials in 100 seconds and download the first video as an MP4."*
->
-> 🤖 **Hermes**: 
-> 1. Calls `youtube_search("Python tutorial in 100 seconds")`
-> 2. Calls `youtube_download(query="Python tutorial in 100 seconds", index=1, format="mp4")`
-> 3. Saves the video file to disk and presents the file path to you!
+Configuration variables:
 
----
+```dotenv
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen3-64k
+OLLAMA_ANALYSIS_ENABLED=true
+OLLAMA_TIMEOUT_SECONDS=120
+OLLAMA_MAX_CANDIDATES=10
+```
 
-## 🛠️ Project Structure
+When running the application inside Docker, use `http://host.docker.internal:11434` instead.
 
-| File | Description |
+## Tests
+
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Verification covers the CLI, source parsers and storage, dashboard behavior, URL normalization, download fallbacks, MCP discovery, background jobs, and Ollama response handling.
+
+## Verified local status
+
+Last verified on August 8, 2026 with Hermes Agent 0.20.0, Ollama 0.32.3, and `qwen3-64k`:
+
+| Check | Result |
 | --- | --- |
-| `app/cli.py` | Command-line tool dispatcher (`clipsearch`) |
-| `app/mcp_server.py` | FastMCP Server for native Hermes AI Agent integration |
-| `app/pinterest_client.py` | Pinterest public search & image downloader |
-| `app/youtube_client.py` | YouTube search & `yt-dlp` video/audio downloader |
-| `hermes/pinterest-image-search/SKILL.md` | Hermes Agent Pinterest skill definition |
-| `hermes/youtube-video-downloader/SKILL.md` | Hermes Agent YouTube skill definition |
-| `tests/` | Unit tests for CLI, Pinterest, and YouTube features |
+| Unit and integration suite | 92 tests passed |
+| `clipsearch doctor` | Database, yt-dlp, ffmpeg, MCP SDK, Ollama, and download root healthy |
+| Hermes MCP connection | Connected in about 0.6 seconds; all 14 tools discovered |
+| Real Hermes tool call | `OK model=qwen3-64k items=0` in about 9 seconds using the focused toolset |
+| Real Ollama structured analysis | Completed in about 3 seconds; fractional score normalized to `85.0` |
+| FastAPI | `/health`, `/ui`, and `/openapi.json` returned HTTP 200 |
+| YouTube MCP search | Returned live video metadata successfully |
+| Pinterest MCP search | Local network blocked Pinterest hosts; structured retryable error returned correctly |
 
----
+The live smoke tests do not download media or modify saved research. Source collection can still require network availability, and Reddit/X credentials remain optional because their public fallbacks are supported.
 
-## 🧪 Testing
+## Main modules
 
-Run all unit tests:
-
-```bash
-python3 -m unittest tests/test_youtube.py tests/test_cli_pinterest.py tests/test_pinterest.py
-```
+| Path | Purpose |
+| --- | --- |
+| `app/mcp_server.py` | Unified Hermes MCP tools |
+| `app/agent_jobs.py` | Persistent background job state |
+| `app/ollama_client.py` | Cached structured Ollama analysis |
+| `app/reddit_client.py` | Reddit API and public website collection |
+| `app/x_client.py` | X API, public page, archive, and web discovery |
+| `app/kiwifarms_client.py` | Public bridge and guest-search collection |
+| `app/routers/downloads.py` | Managed media downloads and screenshots |
+| `app/ranking.py` | Deterministic first-pass ranking |
+| `app/main.py` | FastAPI application |
+| `hermes/clipsearch-scout/SKILL.md` | Hermes workflow guidance |

@@ -5,7 +5,7 @@ description: Search public Pinterest pins and download high-resolution images us
 
 # Pinterest Image Search
 
-Use ClipSearch whenever the user asks for visual reference images, photos, real-world image examples, aesthetic references, people, locations, objects, scenes, backgrounds, thumbnail reference material, or similar imagery.
+Use the local ClipSearch MCP tools whenever the user asks for visual reference images, photos, real-world image examples, aesthetic references, people, locations, objects, scenes, backgrounds, thumbnail reference material, or similar imagery. Prefer `mcp_clipsearch_pinterest_search`, `mcp_clipsearch_pinterest_download`, and `mcp_clipsearch_pinterest_fetch`; use the CLI only as a fallback.
 
 ## Search
 

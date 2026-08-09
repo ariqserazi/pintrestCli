@@ -143,7 +143,7 @@ class XFreeWebSearchDiscoveryTests(unittest.TestCase):
         self.assertIsNone(request.account)
 
     def test_search_status_lead_is_not_stored_as_video_when_metadata_is_unavailable(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         Session = sessionmaker(bind=engine)
         db = Session()
@@ -175,7 +175,7 @@ class XFreeWebSearchDiscoveryTests(unittest.TestCase):
         self.assertFalse(created_again)
 
     def test_search_discovery_topic_does_not_pollute_existing_tweet_search_text(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         Session = sessionmaker(bind=engine)
         db = Session()
@@ -207,7 +207,7 @@ class XFreeWebSearchDiscoveryTests(unittest.TestCase):
         self.assertIn("Hasan", item.raw_json)
 
     def test_web_collection_keeps_unverified_status_links_out_of_video_only_results(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         Session = sessionmaker(bind=engine)
         db = Session()
@@ -258,7 +258,7 @@ class XFreeWebSearchDiscoveryTests(unittest.TestCase):
         self.assertEqual(stored.url, "https://x.com/hasanthehun/status/12345")
 
     def test_web_collection_skips_a_dead_status_url_and_keeps_processing(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         db = sessionmaker(bind=engine)()
 
@@ -292,7 +292,7 @@ class XFreeWebSearchDiscoveryTests(unittest.TestCase):
         self.assertIn("dead status URL", result["note"])
 
     def test_ranked_query_can_filter_x_results_by_account(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         Session = sessionmaker(bind=engine)
         db = Session()
@@ -321,7 +321,7 @@ class XFreeWebSearchDiscoveryTests(unittest.TestCase):
         self.assertEqual(rows[0][0].author_name, "Awk20000")
 
     def test_ranked_query_does_not_match_x_discovery_notes_as_tweet_content(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         db = sessionmaker(bind=engine)()
         source = Source(name="x", type="x", base_url="https://x.com")
@@ -354,7 +354,7 @@ class XFreeWebSearchDiscoveryTests(unittest.TestCase):
         self.assertEqual(rows, [])
 
     def test_ranked_query_keeps_reddit_when_all_sources_have_x_account_filter(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         Session = sessionmaker(bind=engine)
         db = Session()

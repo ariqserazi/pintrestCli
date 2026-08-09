@@ -29,6 +29,7 @@ def latest_ranking_subquery(db: Session):
 def serialize_item(item: Item, ranking: Ranking | None = None, include_raw: bool = False) -> dict[str, Any]:
     source_name = item.source.name if item.source else "unknown"
     latest = ranking or (item.rankings[-1] if item.rankings else None)
+    latest_analysis = item.analyses[-1] if item.analyses else None
     is_video = bool(item.is_video and UNVERIFIED_WEB_SEARCH_MARKER not in (item.raw_json or ""))
     media = [
         {
@@ -62,6 +63,20 @@ def serialize_item(item: Item, ranking: Ranking | None = None, include_raw: bool
         "potential_label": latest.potential_label if latest else "low potential",
         "reasoning": latest.reasoning if latest else "Not ranked yet.",
         "why_it_may_be_useful": latest.reasoning if latest else "No ranking signals are available yet.",
+        "ollama_analysis": (
+            {
+                "model": latest_analysis.model,
+                "topic": latest_analysis.topic,
+                "relevance_score": latest_analysis.relevance_score,
+                "summary": latest_analysis.summary,
+                "why_useful": latest_analysis.why_useful,
+                "uncertainty": latest_analysis.uncertainty,
+                "recommended": latest_analysis.recommended,
+                "created_at": latest_analysis.created_at.isoformat() if latest_analysis.created_at else None,
+            }
+            if latest_analysis
+            else None
+        ),
     }
     if include_raw:
         result["self_text"] = item.self_text

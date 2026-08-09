@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database import get_db
 from app.models import Item
 from app.pinterest_client import download_pinterest_pin, pinterest_query_slug, search_public_pinterest
@@ -26,7 +27,7 @@ from app.x_client import _tweet_from_public_status_html
 
 router = APIRouter()
 
-DOWNLOAD_ROOT = Path("/data/downloads")
+DOWNLOAD_ROOT = get_settings().download_root_path
 DOWNLOAD_TIMEOUT_SECONDS = 900
 LINK_DOWNLOAD_CONCURRENCY = 2
 MAX_IMAGE_BYTES = 30 * 1024 * 1024

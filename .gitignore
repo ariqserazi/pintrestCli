@@ -17,3 +17,5 @@ dist/
 .DS_Store
 abandoned_malls/
 visual_references/
+downloads/
+/*.mp4

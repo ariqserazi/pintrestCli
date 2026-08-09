@@ -141,49 +141,58 @@ async def search_public_pinterest(query: str, limit: int = 8) -> tuple[str, list
     source_url = f"/search/pins/?q={quote(clean_query, safe='')}"
     search_url = f"{PINTEREST_BASE_URL}{source_url}"
 
-    async with httpx.AsyncClient(**web_client_kwargs(timeout=45.0, follow_redirects=True)) as client:
-        page = await client.get(
-            search_url,
-            headers={
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-                "Referer": f"{PINTEREST_BASE_URL}/",
-            },
-        )
-        page.raise_for_status()
-        csrf_token = client.cookies.get("csrftoken")
-        if not csrf_token:
-            raise ValueError("Pinterest did not start a public search session")
-
-        request_data = json.dumps(
-            {
-                "options": {
-                    "query": clean_query,
-                    "scope": "pins",
-                    "page_size": max(25, limit),
-                    "enable_promoted_pins": False,
+    try:
+        timeout = httpx.Timeout(30.0, connect=8.0)
+        async with httpx.AsyncClient(**web_client_kwargs(timeout=timeout, follow_redirects=True)) as client:
+            page = await client.get(
+                search_url,
+                headers={
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                    "Referer": f"{PINTEREST_BASE_URL}/",
                 },
-                "context": {},
-            },
-            separators=(",", ":"),
-        )
-        response = await client.post(
-            PINTEREST_SEARCH_RESOURCE_URL,
-            data={"source_url": source_url, "data": request_data, "rs": "typed"},
-            headers={
-                "Accept": "application/json, text/javascript, */*; q=0.01",
-                "Origin": PINTEREST_BASE_URL,
-                "Referer": str(page.url),
-                "X-CSRFToken": csrf_token,
-                "X-Pinterest-AppState": "active",
-                "X-Pinterest-Source-Url": source_url,
-                "X-Requested-With": "XMLHttpRequest",
-            },
-        )
-        response.raise_for_status()
-        try:
-            payload = response.json()
-        except json.JSONDecodeError as exc:
-            raise ValueError("Pinterest returned a non-JSON search response") from exc
+            )
+            page.raise_for_status()
+            csrf_token = client.cookies.get("csrftoken")
+            if not csrf_token:
+                raise ValueError("Pinterest did not start a public search session")
+
+            request_data = json.dumps(
+                {
+                    "options": {
+                        "query": clean_query,
+                        "scope": "pins",
+                        "page_size": max(25, limit),
+                        "enable_promoted_pins": False,
+                    },
+                    "context": {},
+                },
+                separators=(",", ":"),
+            )
+            response = await client.post(
+                PINTEREST_SEARCH_RESOURCE_URL,
+                data={"source_url": source_url, "data": request_data, "rs": "typed"},
+                headers={
+                    "Accept": "application/json, text/javascript, */*; q=0.01",
+                    "Origin": PINTEREST_BASE_URL,
+                    "Referer": str(page.url),
+                    "X-CSRFToken": csrf_token,
+                    "X-Pinterest-AppState": "active",
+                    "X-Pinterest-Source-Url": source_url,
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+            )
+            response.raise_for_status()
+            try:
+                payload = response.json()
+            except json.JSONDecodeError as exc:
+                raise ValueError("Pinterest returned a non-JSON search response") from exc
+    except httpx.TimeoutException as exc:
+        raise ValueError(
+            "Pinterest could not be reached before the network timeout; access to pinterest.com may be blocked."
+        ) from exc
+    except httpx.TransportError as exc:
+        detail = str(exc).strip() or type(exc).__name__
+        raise ValueError(f"Pinterest network request failed: {detail}") from exc
     return search_url, parse_pinterest_search_response(payload, limit)
 
 

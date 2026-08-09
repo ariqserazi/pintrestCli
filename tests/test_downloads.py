@@ -14,7 +14,7 @@ from app.routers import downloads
 
 class DownloadEndpointTests(unittest.TestCase):
     def _db_with_item(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         Session = sessionmaker(bind=engine)
         db = Session()
@@ -37,7 +37,7 @@ class DownloadEndpointTests(unittest.TestCase):
         return db, item.id
 
     def _db_with_x_item(self, *, image_url=None):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         Session = sessionmaker(bind=engine)
         db = Session()
@@ -71,7 +71,7 @@ class DownloadEndpointTests(unittest.TestCase):
         return db, item.id
 
     def _db_with_reddit_text_item(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         Session = sessionmaker(bind=engine)
         db = Session()

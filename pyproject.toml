@@ -12,15 +12,21 @@ dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.34.0",
     "SQLAlchemy>=2.0.0",
-    "pydantic-settings>=2.7.0",
+    "pydantic-settings>=2.7.0,<2.14",
     "httpx>=0.28.0",
     "python-dotenv>=1.0.0",
     "yt-dlp>=2024.0.0",
     "Pillow>=10.0.0",
 ]
 
+[project.optional-dependencies]
+hermes = [
+    "mcp>=1.28.1,<1.29",
+]
+
 [project.scripts]
 clipsearch = "app.cli:main"
+clipsearch-mcp = "app.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

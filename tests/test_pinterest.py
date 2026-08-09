@@ -2,12 +2,35 @@ import asyncio
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from app.pinterest_client import PinterestPin, download_pinterest_pin, parse_pinterest_search_response
+import httpx
+
+from app.pinterest_client import (
+    PinterestPin,
+    download_pinterest_pin,
+    parse_pinterest_search_response,
+    search_public_pinterest,
+)
 from app.routers import downloads
 
 
 class PinterestResearchTests(unittest.TestCase):
+    def test_search_timeout_has_an_actionable_error(self):
+        class TimedOutClient:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, traceback):
+                return False
+
+            async def get(self, *args, **kwargs):
+                raise httpx.ConnectTimeout("Pinterest host did not respond")
+
+        with patch("app.pinterest_client.httpx.AsyncClient", return_value=TimedOutClient()):
+            with self.assertRaisesRegex(ValueError, "Pinterest could not be reached"):
+                asyncio.run(search_public_pinterest("test images", 1))
+
     def test_search_parser_keeps_public_pins_and_prefers_original_images(self):
         payload = {
             "resource_response": {

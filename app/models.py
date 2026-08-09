@@ -50,6 +50,11 @@ class Item(Base):
     media: Mapped[list["Media"]] = relationship(back_populates="item", cascade="all, delete-orphan")
     comments: Mapped[list["Comment"]] = relationship(back_populates="item", cascade="all, delete-orphan")
     rankings: Mapped[list["Ranking"]] = relationship(back_populates="item", cascade="all, delete-orphan")
+    analyses: Mapped[list["ItemAnalysis"]] = relationship(
+        back_populates="item",
+        cascade="all, delete-orphan",
+        order_by="ItemAnalysis.created_at",
+    )
 
 
 class Media(Base):
@@ -111,3 +116,47 @@ class Ranking(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
     item: Mapped[Item] = relationship(back_populates="rankings")
+
+
+class ItemAnalysis(Base):
+    __tablename__ = "item_analyses"
+    __table_args__ = (
+        UniqueConstraint(
+            "item_id",
+            "model",
+            "prompt_version",
+            "content_hash",
+            "topic",
+            name="uq_item_analysis_cache",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), index=True)
+    model: Mapped[str] = mapped_column(String(160), index=True)
+    prompt_version: Mapped[str] = mapped_column(String(40), index=True)
+    content_hash: Mapped[str] = mapped_column(String(64), index=True)
+    topic: Mapped[str] = mapped_column(String(300))
+    relevance_score: Mapped[float] = mapped_column(Float, index=True)
+    summary: Mapped[str] = mapped_column(Text)
+    why_useful: Mapped[str] = mapped_column(Text)
+    uncertainty: Mapped[str] = mapped_column(Text)
+    recommended: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    raw_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+    item: Mapped[Item] = relationship(back_populates="analyses")
+
+
+class AgentJob(Base):
+    __tablename__ = "agent_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    job_type: Mapped[str] = mapped_column(String(80), index=True)
+    status: Mapped[str] = mapped_column(String(40), default="queued", index=True)
+    request_json: Mapped[str] = mapped_column(Text, default="{}")
+    result_json: Mapped[str] = mapped_column(Text, default="{}")
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

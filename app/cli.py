@@ -7,6 +7,7 @@ from typing import Any, NoReturn
 
 import httpx
 
+from app.doctor import diagnose
 from app.pinterest_client import (
     PinterestPin,
     download_pinterest_pin,
@@ -398,12 +399,44 @@ async def _run_youtube_fetch(args: argparse.Namespace) -> None:
             print(f"[{r['index']}] {r['title']} -> {r['local_path']}")
 
 
+async def _run_doctor(args: argparse.Namespace) -> None:
+    result = await diagnose()
+    if args.json:
+        print(json.dumps(result, indent=2 if args.pretty else None), file=sys.stdout)
+        if not result["ok"]:
+            raise SystemExit(1)
+        return
+
+    print("ClipSearch local integration check")
+    for name, check in result["checks"].items():
+        ok = bool(check.get("ok") or check.get("available"))
+        detail = check.get("path") or check.get("url") or check.get("version") or check.get("error") or ""
+        print(f"{'OK' if ok else 'MISSING':7} {name:14} {detail}")
+    if not result["ok"]:
+        raise SystemExit(1)
+
+
+def _run_serve(args: argparse.Namespace) -> None:
+    import uvicorn
+
+    uvicorn.run("app.main:app", host=args.host, port=args.port, reload=args.reload)
+
+
 def create_parser() -> argparse.ArgumentParser:
     parser = JsonArgumentParser(
         prog="clipsearch",
         description="ClipSearch CLI - Search and download media from Pinterest and YouTube.",
     )
-    subparsers = parser.add_subparsers(dest="service", help="Service to interact with (pinterest or youtube)")
+    subparsers = parser.add_subparsers(dest="service", help="Service or local integration command")
+
+    doctor_parser = subparsers.add_parser("doctor", help="Check database, media tools, MCP, and local Ollama.")
+    doctor_parser.add_argument("--json", action="store_true", help="Output results strictly as JSON")
+    doctor_parser.add_argument("--pretty", action="store_true", help="Format JSON output")
+
+    serve_parser = subparsers.add_parser("serve", help="Run the local Drama Clip Scout API without Docker.")
+    serve_parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    serve_parser.add_argument("--port", type=int, default=8787, help="Bind port (default: 8787)")
+    serve_parser.add_argument("--reload", action="store_true", help="Reload when source files change")
 
     # --- Pinterest Parser ---
     pinterest_parser = subparsers.add_parser(
@@ -501,6 +534,12 @@ def main() -> None:
             asyncio.run(_run_youtube_download(args))
         elif args.command == "fetch":
             asyncio.run(_run_youtube_fetch(args))
+
+    elif args.service == "doctor":
+        asyncio.run(_run_doctor(args))
+
+    elif args.service == "serve":
+        _run_serve(args)
 
 
 if __name__ == "__main__":

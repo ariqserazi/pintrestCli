@@ -348,7 +348,7 @@ class KiwiFarmsHTTPTests(unittest.IsolatedAsyncioTestCase):
 
 class KiwiFarmsStorageTests(unittest.TestCase):
     def test_results_use_generic_items_media_deduplication_and_ranking(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         db = sessionmaker(bind=engine)()
         source = _source(db, "https://kiwifarms.example")
@@ -370,7 +370,7 @@ class KiwiFarmsStorageTests(unittest.TestCase):
         self.assertNotIn("bad@example.com", item.raw_json)
 
     def test_nonvideo_forum_result_has_post_link_without_download_control(self):
-        engine = create_engine("sqlite:///:memory:")
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
         Base.metadata.create_all(bind=engine)
         db = sessionmaker(bind=engine)()
         source = _source(db, "https://kiwifarms.example")
@@ -422,6 +422,7 @@ class KiwiFarmsAPITests(unittest.TestCase):
         self.client = TestClient(app)
 
     def tearDown(self):
+        self.client.close()
         app.dependency_overrides.clear()
         self.engine.dispose()
 

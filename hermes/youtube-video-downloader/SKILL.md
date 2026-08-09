@@ -5,7 +5,7 @@ description: Search YouTube videos and download video or audio clips using clips
 
 # YouTube Video & Audio Downloader
 
-Use ClipSearch YouTube tools whenever the user asks for YouTube videos, video clips, video downloads, audio extractions, music clips, tutorials, or YouTube content.
+Use the local ClipSearch MCP tools whenever the user asks for YouTube videos, video clips, video downloads, audio extractions, music clips, tutorials, or YouTube content. Prefer `mcp_clipsearch_youtube_search`, `mcp_clipsearch_youtube_download`, and `mcp_clipsearch_youtube_fetch`; use the CLI only as a fallback. Download tools return a job ID, so poll `mcp_clipsearch_get_job_status` until completion.
 
 ## Search YouTube Videos
 
