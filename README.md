@@ -10,15 +10,29 @@ The project has three interfaces:
 
 All source material is treated as an unverified research lead. Review the original source before making a claim, and verify usage rights before republishing downloaded media.
 
-## Local setup for Hermes and Ollama
+## Choose your installation
+
+| Your situation | Choose | What it installs or starts |
+| --- | --- | --- |
+| You want ClipSearch working with Hermes and local Ollama on one computer | **Installation A — Native (recommended)** | Hermes, Ollama, `qwen3-64k`, ClipSearch, the Hermes skill, and the MCP connection |
+| You already manage Hermes/Ollama and specifically want the ClipSearch web app in Docker | **Installation B — Docker app only** | Only the `drama-clip-scout` web/API container; it does not install or configure Hermes or Ollama |
+| You are developing the project and want to configure every component yourself | **Installation C — Manual native setup** | The same native components as Installation A, but through individual commands |
+
+**Most users should choose Installation A.** Installation A and Installation B are separate ways to run ClipSearch. Do not run the Docker setup after the native installer unless you intentionally want a second ClipSearch app instance.
+
+> **Quick answer:** On macOS, run `./install-hermes-mac.sh`. On Windows, run `install-hermes-windows.bat`. The `setup` and `start` scripts are only for the optional Docker app.
+
+## Installation A — Native Hermes + Ollama (recommended)
+
+Docker is not required for this installation.
 
 Ollama must be running at `http://127.0.0.1:11434`. The recommended operational model is `qwen3-64k`; the project uses it only for a bounded second-pass analysis of top-ranked leads.
 
-### Automatic installation
+The native installer is the complete setup: it installs or reuses Hermes, Ollama, and Python; creates `.venv`; installs ClipSearch; creates the `qwen3-64k` Ollama model; copies the Hermes skill; registers the MCP server; and runs health checks. Existing `.env`, saved research, downloads, and unrelated Hermes settings are preserved.
 
-The platform installers detect the project directory automatically. They install missing prerequisites when the platform package manager is available, create `.venv`, install ClipSearch, create the `qwen3-64k` Ollama model, copy the Hermes skill, configure Hermes for the local Ollama API, register the MCP server, and run the health checks. Existing `.env`, saved research, downloads, and unrelated Hermes settings are preserved. A fresh native installation uses the safe local defaults in `app/config.py`; create `.env` later only when you need credentials or custom settings.
+### Installation A on macOS
 
-On macOS, open Terminal in the cloned project and run:
+Open Terminal in the cloned project and run:
 
 ```bash
 chmod +x install-hermes-mac.sh
@@ -27,7 +41,9 @@ chmod +x install-hermes-mac.sh
 
 The macOS installer uses Homebrew only when Ollama or a compatible Python is missing. If Homebrew is unavailable, it prints the official manual prerequisite instead of installing a package manager without permission.
 
-On Windows, open Command Prompt in the cloned project and run:
+### Installation A on Windows
+
+Open Command Prompt in the cloned project and run:
 
 ```bat
 install-hermes-windows.bat
@@ -35,7 +51,9 @@ install-hermes-windows.bat
 
 The Windows installer reuses Hermes's managed Python when possible and uses `winget` when Ollama or Python 3.11 is otherwise missing. Both installers use the official Hermes Agent installer when Hermes is missing. The Ollama download is several gigabytes, so the first installation can take a while; later runs reuse the local model.
 
-Verify an installation without changing it:
+### Verify Installation A
+
+These commands check the native installation without changing it:
 
 ```bash
 ./install-hermes-mac.sh --check
@@ -47,27 +65,57 @@ install-hermes-windows.bat --check
 
 Restart Hermes Desktop or open a new session after installation. The installed skill is named `clipsearch-scout`.
 
-### Script reference
+## Installation B — Docker web app only (optional)
 
-There are two setup paths. Use `install-hermes-mac.sh` or `install-hermes-windows.bat` for the recommended native Hermes + local Ollama installation. The other `.sh` and `.bat` pairs manage the Docker version of the ClipSearch web application; they do not install Hermes or Ollama.
+Choose this only when you specifically want the FastAPI dashboard and API in Docker. It requires Docker Desktop or Docker Engine. It **does not install Hermes, install Ollama, register the ClipSearch MCP server, or install the Hermes skill**. If a Docker container named `hermes` already exists, the setup script only connects it to the shared `drama-net` network.
 
-| macOS/Linux | Windows | What it does |
+On macOS or Linux:
+
+```bash
+./setup.sh
+./start.sh
+```
+
+On Windows Command Prompt:
+
+```bat
+setup.bat
+start.bat
+```
+
+The Docker app opens at `http://127.0.0.1:8787/ui` and reaches an Ollama instance running on the host through `host.docker.internal`. Use Installation A instead if your goal is the simplest complete Hermes integration.
+
+## Script reference
+
+### Installation A scripts — native Hermes + Ollama
+
+| macOS | Windows | What it does |
 | --- | --- | --- |
 | `install-hermes-mac.sh` | `install-hermes-windows.bat` | Installs or reuses Hermes, Ollama, and Python; creates `.venv`; installs the `clipsearch-scout` skill; creates the `qwen3-64k` Ollama model; registers the `clipsearch` MCP server; and verifies the integration. The macOS script only supports macOS. |
 | `install-hermes-mac.sh --check` | `install-hermes-windows.bat --check` | Checks the existing native installation without changing it. |
+
+### Installation B scripts — Docker app only
+
+| macOS/Linux | Windows | What it does |
+| --- | --- | --- |
 | `setup.sh` | `setup.bat` | Prepares the Docker network, connects an existing container named `hermes` when present, creates `.env` from `.env.example` if needed, and creates `data/`. It does not start the app. |
 | `start.sh` | `start.bat` | Builds and starts the `drama-clip-scout` Docker service, then prints the dashboard and API addresses. Run the matching setup script first. |
 | `stop.sh` | `stop.bat` | Stops only `drama-clip-scout`; Hermes and local data are left alone. |
 | `update.sh` | `update.bat` | Rebuilds and recreates only the ClipSearch container while preserving Hermes and `./data`. Run `git pull` first when updating from GitHub. |
 | `logs.sh` | `logs.bat` | Follows live logs from the ClipSearch container. Press `Ctrl+C` to stop following logs; the container keeps running. |
 | `reset-container.sh` | `reset-container.bat` | Stops and removes only the ClipSearch container. It preserves the SQLite database, downloads, and Hermes installation. The printed database-removal command is informational and is not executed. |
+
+### Collection helpers — use after either app is running
+
+| macOS/Linux | Windows | What it does |
+| --- | --- | --- |
 | `collect_all.sh` | `collect_all.bat` | Tells a running local API to collect from every configured research source. |
 | `collect_reddit.sh` | `collect_reddit.bat` | Tells a running local API to collect Reddit leads using the current configuration. |
 | `collect_x.sh` | `collect_x.bat` | Tells a running local API to collect X leads using the current configuration. |
 
 Run shell scripts from Terminal with `./script-name.sh`. Run batch files from Command Prompt with `script-name.bat`. The collection scripts require ClipSearch to already be running at `http://127.0.0.1:8787`; sources that require credentials also need those values configured in `.env`.
 
-### Manual installation
+## Installation C — Manual native setup (advanced)
 
 ```bash
 cd /absolute/path/to/pintrestCli
@@ -181,23 +229,23 @@ clipsearch youtube download --query "Python tutorial in 100 seconds" --index 1 -
 
 Pinterest requires direct access to `www.pinterest.com` and `i.pinimg.com`. If those hosts are blocked or time out, the MCP search tool returns a structured result with `ok: false`, `retryable: true`, and a fallback recommendation instead of disconnecting or returning an empty error. YouTube search remains independent of Pinterest availability.
 
-## Web application
+## Open the web application
 
-Local mode stores its database and downloads under `./data`:
+After **Installation A or C (native)**, start the app with:
 
 ```bash
 clipsearch serve
 open http://127.0.0.1:8787/ui
 ```
 
-Docker mode stores the same data through the `./data:/data` volume and reaches host Ollama through `host.docker.internal`:
+After **Installation B (Docker app only)**, the app is started by the Docker scripts:
 
 ```bash
 ./setup.sh
 ./start.sh
 ```
 
-The Docker network named `drama-net` is created by `setup.sh`. API credentials are optional because public website fallbacks are available; add credentials to the ignored `.env` only when needed.
+Both modes store the database and downloads under `./data`. The Docker network named `drama-net` is created by `setup.sh`. API credentials are optional because public website fallbacks are available; add credentials to the ignored `.env` only when needed.
 
 ## Ollama analysis
 
@@ -225,11 +273,11 @@ Verification covers the CLI, source parsers and storage, dashboard behavior, URL
 
 ## Verified local status
 
-Last verified on August 8, 2026 with Hermes Agent 0.20.0, Ollama 0.32.3, and `qwen3-64k`:
+Last verified on August 9, 2026 with Hermes Agent 0.20.0, Ollama 0.32.3, and `qwen3-64k`:
 
 | Check | Result |
 | --- | --- |
-| Unit and integration suite | 92 tests passed |
+| Unit and integration suite | 95 tests passed |
 | `clipsearch doctor` | Database, yt-dlp, ffmpeg, MCP SDK, Ollama, and download root healthy |
 | Hermes MCP connection | Connected in about 0.6 seconds; all 14 tools discovered |
 | Real Hermes tool call | `OK model=qwen3-64k items=0` in about 9 seconds using the focused toolset |
