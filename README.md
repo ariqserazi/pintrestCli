@@ -47,6 +47,26 @@ install-hermes-windows.bat --check
 
 Restart Hermes Desktop or open a new session after installation. The installed skill is named `clipsearch-scout`.
 
+### Script reference
+
+There are two setup paths. Use `install-hermes-mac.sh` or `install-hermes-windows.bat` for the recommended native Hermes + local Ollama installation. The other `.sh` and `.bat` pairs manage the Docker version of the ClipSearch web application; they do not install Hermes or Ollama.
+
+| macOS/Linux | Windows | What it does |
+| --- | --- | --- |
+| `install-hermes-mac.sh` | `install-hermes-windows.bat` | Installs or reuses Hermes, Ollama, and Python; creates `.venv`; installs the `clipsearch-scout` skill; creates the `qwen3-64k` Ollama model; registers the `clipsearch` MCP server; and verifies the integration. The macOS script only supports macOS. |
+| `install-hermes-mac.sh --check` | `install-hermes-windows.bat --check` | Checks the existing native installation without changing it. |
+| `setup.sh` | `setup.bat` | Prepares the Docker network, connects an existing container named `hermes` when present, creates `.env` from `.env.example` if needed, and creates `data/`. It does not start the app. |
+| `start.sh` | `start.bat` | Builds and starts the `drama-clip-scout` Docker service, then prints the dashboard and API addresses. Run the matching setup script first. |
+| `stop.sh` | `stop.bat` | Stops only `drama-clip-scout`; Hermes and local data are left alone. |
+| `update.sh` | `update.bat` | Rebuilds and recreates only the ClipSearch container while preserving Hermes and `./data`. Run `git pull` first when updating from GitHub. |
+| `logs.sh` | `logs.bat` | Follows live logs from the ClipSearch container. Press `Ctrl+C` to stop following logs; the container keeps running. |
+| `reset-container.sh` | `reset-container.bat` | Stops and removes only the ClipSearch container. It preserves the SQLite database, downloads, and Hermes installation. The printed database-removal command is informational and is not executed. |
+| `collect_all.sh` | `collect_all.bat` | Tells a running local API to collect from every configured research source. |
+| `collect_reddit.sh` | `collect_reddit.bat` | Tells a running local API to collect Reddit leads using the current configuration. |
+| `collect_x.sh` | `collect_x.bat` | Tells a running local API to collect X leads using the current configuration. |
+
+Run shell scripts from Terminal with `./script-name.sh`. Run batch files from Command Prompt with `script-name.bat`. The collection scripts require ClipSearch to already be running at `http://127.0.0.1:8787`; sources that require credentials also need those values configured in `.env`.
+
 ### Manual installation
 
 ```bash
